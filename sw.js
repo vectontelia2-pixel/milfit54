@@ -1,16 +1,16 @@
-const CACHE = 'milfit54-v3';
-const ASSETS = ['/', '/index.html', '/manifest.webmanifest', '/manus-routes.json', '/milfit-logo.svg', '/milfit-logo-512.png'];
-self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
-});
-self.addEventListener('activate', event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
-});
-self.addEventListener('fetch', event => {
-  if (event.request.method !== 'GET') return;
-  event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
-    const copy = response.clone();
-    caches.open(CACHE).then(cache => cache.put(event.request, copy));
-    return response;
-  }).catch(() => caches.match('/index.html'))));
-});
+const base=self.registration.scope, key='milfit54:'+base+':4.1',aiKey='milfit54-ai:'+base+':1';
+const url=x=>new URL(x,base).href;
+const shell=['index.html','manifest.webmanifest','milfit-logo.svg','milfit-logo-512.png'].map(url);
+const ai=['vision.js','ort.wasm.min.js','ort-wasm-simd-threaded.mjs','ort-wasm-simd-threaded.wasm',...Array.from({length:5},(_,i)=>'swin-0'+i)].map(url);
+self.oninstall=e=>e.waitUntil((async()=>{const cache=await caches.open(key);await cache.addAll(shell.map(x=>new Request(x,{cache:'reload'})));await self.skipWaiting()})());
+self.onactivate=e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith('milfit54:'+base+':')&&k!==key)await caches.delete(k);await self.clients.claim()})());
+self.onfetch=e=>{
+ const r=e.request;if(r.method!=='GET'||!r.url.startsWith(base))return;
+ const u=r.url.split('?')[0], model=ai.includes(u);
+ if(!model&&!shell.includes(u)&&u!==base)return;
+ e.respondWith((async()=>{
+ const c=await caches.open(model?aiKey:key);
+ const hit=await c.match(u===base?shell[0]:u);
+ return hit||fetch(r);
+ })())
+};
